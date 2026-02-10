@@ -117,7 +117,7 @@ static u8 Mic_DefaultBufferRead(void)
 	return theSample;
 }
 
-static void Mic_DefaultBufferWrite(u8 theSample)
+void Mic_DefaultBufferWrite(u8 theSample)
 {
 	if (micSampleBuffer == NULL || Mic_IsBufferFull()) {
 		return;

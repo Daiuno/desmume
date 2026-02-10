@@ -37,6 +37,7 @@ BOOL Mic_Init(void);
 void Mic_Reset(void);
 void Mic_DeInit(void);
 u8 Mic_ReadSample(void);
+void Mic_DefaultBufferWrite(u8 theSample);
 
 void mic_savestate(EMUFILE &os);
 bool mic_loadstate(EMUFILE &is, int size);

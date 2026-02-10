@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include <math.h>
 #include <libretro.h>
 
 #if defined(VITA)
@@ -18,9 +19,41 @@
 #include "emufile.h"
 #include "common.h"
 #include "path.h"
+#include "mic.h"
 
 #include "libretro_core_options.h"
 #include "streams/file_stream.h"
+
+// Microphone interface support (if not defined in libretro.h)
+#ifndef RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE
+#define RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE (75 | 0x10000)
+#define RETRO_MICROPHONE_INTERFACE_VERSION 1
+
+typedef struct retro_microphone retro_microphone_t;
+
+typedef struct retro_microphone_params
+{
+   unsigned rate;
+} retro_microphone_params_t;
+
+typedef retro_microphone_t *(RETRO_CALLCONV *retro_open_mic_t)(const retro_microphone_params_t *params);
+typedef void (RETRO_CALLCONV *retro_close_mic_t)(retro_microphone_t *microphone);
+typedef bool (RETRO_CALLCONV *retro_get_mic_params_t)(const retro_microphone_t *microphone, retro_microphone_params_t *params);
+typedef bool (RETRO_CALLCONV *retro_set_mic_state_t)(retro_microphone_t *microphone, bool state);
+typedef bool (RETRO_CALLCONV *retro_get_mic_state_t)(const retro_microphone_t *microphone);
+typedef int (RETRO_CALLCONV *retro_read_mic_t)(retro_microphone_t *microphone, int16_t* samples, size_t num_samples);
+
+struct retro_microphone_interface
+{
+   unsigned interface_version;
+   retro_open_mic_t open_mic;
+   retro_close_mic_t close_mic;
+   retro_get_mic_params_t get_params;
+   retro_set_mic_state_t set_mic_state;
+   retro_get_mic_state_t get_mic_state;
+   retro_read_mic_t read_mic;
+};
+#endif
 
 #ifdef HAVE_OPENGL
 #include "OGLRender.h"
@@ -65,7 +98,8 @@ enum {
    LAYOUT_BOTTOM_ONLY = 5,
    LAYOUT_HYBRID_TOP_ONLY = 6,
    LAYOUT_HYBRID_BOTTOM_ONLY = 7,
-   LAYOUTS_MAX = 8
+   LAYOUT_CUSTOM = 8,
+   LAYOUTS_MAX = 9
 };
 
 retro_log_printf_t log_cb = NULL;
@@ -75,6 +109,8 @@ static retro_input_state_t input_cb = NULL;
 retro_audio_sample_batch_t audio_batch_cb = NULL;
 retro_environment_t environ_cb = NULL;
 static struct retro_hw_render_callback hw_render;
+static struct retro_microphone_interface microphone_interface = {0};
+static retro_microphone_t* microphone_handle = NULL;
 
 static bool libretro_supports_bitmasks = false;
 
@@ -119,6 +155,18 @@ unsigned scale = 1;
 int current_layout = LAYOUT_TOP_BOTTOM;
 
 const int NDS_MAX_SCREEN_GAP = 100;
+
+// Custom layout parameters
+static int custom_layout_top_x = 0;
+static int custom_layout_top_y = 0;
+static int custom_layout_top_width = 256;
+static int custom_layout_top_height = 192;
+static int custom_layout_bottom_x = 256;
+static int custom_layout_bottom_y = 0;
+static int custom_layout_bottom_width = 256;
+static int custom_layout_bottom_height = 192;
+static int custom_layout_buffer_width = 512;
+static int custom_layout_buffer_height = 384;
 
 static inline int gap_size()
 {
@@ -507,6 +555,48 @@ static void SwapScreenSmall(uint16_t *dst, const uint16_t *src, uint32_t pitch, 
     }
 }
 
+static void SwapScreenCustom(uint16_t *dst, const uint16_t *src, uint32_t pitch, int dst_width, int dst_height)
+{
+    // Simple nearest-neighbor scaling
+    float x_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_WIDTH / (float)dst_width;
+    float y_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT / (float)dst_height;
+    
+    for (int y = 0; y < dst_height; y++)
+    {
+        int src_y = (int)(y * y_ratio);
+        if (src_y >= GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT) src_y = GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT - 1;
+        
+        for (int x = 0; x < dst_width; x++)
+        {
+            int src_x = (int)(x * x_ratio);
+            if (src_x >= GPU_LR_FRAMEBUFFER_NATIVE_WIDTH) src_x = GPU_LR_FRAMEBUFFER_NATIVE_WIDTH - 1;
+            
+            dst[y * pitch + x] = CONVERT_COLOR(src[src_y * GPU_LR_FRAMEBUFFER_NATIVE_WIDTH + src_x]);
+        }
+    }
+}
+
+static void SwapScreenCustom_32(uint32_t *dst, const uint32_t *src, uint32_t pitch, int dst_width, int dst_height)
+{
+    // Simple nearest-neighbor scaling
+    float x_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_WIDTH / (float)dst_width;
+    float y_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT / (float)dst_height;
+    
+    for (int y = 0; y < dst_height; y++)
+    {
+        int src_y = (int)(y * y_ratio);
+        if (src_y >= GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT) src_y = GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT - 1;
+        
+        for (int x = 0; x < dst_width; x++)
+        {
+            int src_x = (int)(x * x_ratio);
+            if (src_x >= GPU_LR_FRAMEBUFFER_NATIVE_WIDTH) src_x = GPU_LR_FRAMEBUFFER_NATIVE_WIDTH - 1;
+            
+            dst[y * pitch + x] = src[src_y * GPU_LR_FRAMEBUFFER_NATIVE_WIDTH + src_x];
+        }
+    }
+}
+
 namespace
 {
     uint32_t firmwareLanguage;
@@ -686,6 +776,20 @@ static void update_layout_params(unsigned id, LayoutData *layout)
          layout->offset1 = bytewidth * byteheight;
          layout->offset2 = 0;
 
+         break;
+
+      case LAYOUT_CUSTOM:
+         layout->width  = custom_layout_buffer_width;
+         layout->height = custom_layout_buffer_height;
+         layout->pitch  = custom_layout_buffer_width;
+         layout->touch_x= custom_layout_bottom_x;
+         layout->touch_y= custom_layout_bottom_y;
+
+         layout->draw_screen1 = true;
+         layout->draw_screen2 = true;
+
+         layout->offset1 = (custom_layout_top_y * custom_layout_buffer_width + custom_layout_top_x) * bpp;
+         layout->offset2 = (custom_layout_bottom_y * custom_layout_buffer_width + custom_layout_bottom_x) * bpp;
          break;
    }
 
@@ -924,6 +1028,48 @@ static void check_variables(bool first_boot)
        {
           old_layout_id = new_layout_id;
           current_layout = new_layout_id;
+       }
+    }
+
+    // Parse custom layout configuration
+    var.key = "desmume_custom_layout_config";
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+    {
+       // Parse format: "topX,topY,topWidth,topHeight,bottomX,bottomY,bottomWidth,bottomHeight,bufferWidth,bufferHeight"
+       int values[10];
+       int count = 0;
+       const char *str = var.value;
+       char *endptr;
+       
+       while (*str && count < 10)
+       {
+          while (*str == ' ') str++; // Skip spaces
+          if (*str == '\0') break;
+          
+          values[count] = (int)strtof(str, &endptr);
+          if (str == endptr) break; // No conversion
+          
+          str = endptr;
+          count++;
+          
+          if (*str == ',') str++; // Skip comma
+       }
+       
+       if (count == 10)
+       {
+          custom_layout_top_x = values[0];
+          custom_layout_top_y = values[1];
+          custom_layout_top_width = values[2];
+          custom_layout_top_height = values[3];
+          custom_layout_bottom_x = values[4];
+          custom_layout_bottom_y = values[5];
+          custom_layout_bottom_width = values[6];
+          custom_layout_bottom_height = values[7];
+          custom_layout_buffer_width = values[8];
+          custom_layout_buffer_height = values[9];
+          
+          // If custom layout config is provided, switch to custom layout
+          current_layout = LAYOUT_CUSTOM;
        }
     }
 
@@ -1555,6 +1701,18 @@ void retro_init (void)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
       libretro_supports_bitmasks = true;
+
+   // Initialize microphone interface
+   microphone_interface.interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
+   if (environ_cb(RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE, &microphone_interface))
+   {
+      log_cb(RETRO_LOG_INFO, "Microphone interface available (version %u).\n", microphone_interface.interface_version);
+   }
+   else
+   {
+      log_cb(RETRO_LOG_INFO, "Microphone interface not available.\n");
+      microphone_interface.interface_version = 0;
+   }
 }
 
 void retro_deinit(void)
@@ -1576,6 +1734,13 @@ void retro_deinit(void)
        tex = 0;
     }
 #endif
+    // Close microphone if open
+    if (microphone_handle && microphone_interface.close_mic)
+    {
+       microphone_interface.close_mic(microphone_handle);
+       microphone_handle = NULL;
+    }
+
     NDS_DeInit();
 
 #ifdef PERF_TEST
@@ -2000,10 +2165,109 @@ void retro_run (void)
          (ret & (1 << RETRO_DEVICE_ID_JOYPAD_L2     )) //Lid
          );
 
-   if (ret & (1 << RETRO_DEVICE_ID_JOYPAD_L3))
-      NDS_setMic(true);
+   // Handle microphone input based on mode
+#ifdef RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE
+   if (CommonSettings.micMode == TCommonSettings::Physical)
+   {
+      // Physical microphone mode - read from actual microphone
+      if (microphone_interface.interface_version > 0)
+      {
+         // Open microphone if not already open
+         if (microphone_handle == NULL && microphone_interface.open_mic)
+         {
+            retro_microphone_params_t params = {0};
+            params.rate = 44100;
+            microphone_handle = microphone_interface.open_mic(&params);
+            if (microphone_handle && microphone_interface.set_mic_state)
+            {
+               microphone_interface.set_mic_state(microphone_handle, true);
+            }
+         }
+
+         // Read microphone samples
+         if (microphone_handle && microphone_interface.read_mic)
+         {
+            // Read 16-bit signed PCM samples from microphone
+            // For 44100 Hz at ~60 fps, we need 735 samples per frame (44100/60 = 735)
+            int16_t mic_samples[735];
+            int samples_read = microphone_interface.read_mic(microphone_handle, mic_samples, 735);
+            
+            if (samples_read > 0)
+            {
+               // Convert 16-bit signed PCM to 8-bit unsigned PCM
+               // DeSmuME uses 0x40 (64) as silence, not 128
+               // We need to map quiet noise to ~64 and speech to 128-192 range
+               
+               // Noise gate: Calculate RMS to detect signal strength
+               int64_t sum_squares = 0;
+               for (int i = 0; i < samples_read; i++)
+               {
+                  int32_t sample = mic_samples[i];
+                  sum_squares += sample * sample;
+               }
+               int16_t rms = (int16_t)sqrt(sum_squares / samples_read);
+               
+               // Silence threshold: if RMS < 200, treat as silence (write 0x40)
+               const int16_t SILENCE_THRESHOLD = 200;
+               // Speech threshold: if RMS > 500, it's definitely speech
+               const int16_t SPEECH_THRESHOLD = 500;
+               
+               if (rms < SILENCE_THRESHOLD)
+               {
+                  // Very quiet - write silence value (0x40 = 64, ~25% = <10% perceived volume)
+                  for (int i = 0; i < samples_read; i++)
+                  {
+                     Mic_DefaultBufferWrite(0x40);
+                  }
+               }
+               else
+               {
+                  // Active speech - apply gain and map to DeSmuME's range
+                  // Target range: 64-192 (25%-75%)
+                  const float MIC_GAIN = 20.0f;
+                  
+                  for (int i = 0; i < samples_read; i++)
+                  {
+                     // Apply gain
+                     int32_t amplified = (int32_t)(mic_samples[i] * MIC_GAIN);
+                     
+                     // Clamp to prevent overflow
+                     if (amplified > 32767) amplified = 32767;
+                     if (amplified < -32768) amplified = -32768;
+                     
+                     // Convert to 8-bit unsigned: [-32768, 32767] -> [0, 255]
+                     int32_t temp = amplified + 32768;
+                     u8 sample = (u8)(temp >> 8);
+                     
+                     // Clamp to DeSmuME's typical range (64-192 for speech)
+                     if (sample < 64) sample = 64;
+                     if (sample > 192) sample = 192;
+                     
+                     Mic_DefaultBufferWrite(sample);
+                  }
+               }
+            }
+         }
+      }
+   }
    else
-      NDS_setMic(false);
+#endif
+   {
+      // Button-based microphone modes
+      if (ret & (1 << RETRO_DEVICE_ID_JOYPAD_L3))
+         NDS_setMic(true);
+      else
+         NDS_setMic(false);
+      
+#ifdef RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE
+      // Close microphone if it was open
+      if (microphone_handle && microphone_interface.close_mic)
+      {
+         microphone_interface.close_mic(microphone_handle);
+         microphone_handle = NULL;
+      }
+#endif
+   }
 
    // BUTTONS
    NDS_beginProcessingInput();
@@ -2142,6 +2406,18 @@ void retro_run (void)
                     }
               }
               //This is for every layout except Hybrid - same as before
+              else if (current_layout == LAYOUT_CUSTOM)
+              {
+                    u32 *screen = (u32 *)(GPU->GetDisplayInfo().masterCustomBuffer);
+                    if (layout.draw_screen1)
+                            SwapScreenCustom_32((u32 *) layout.dst, screen, layout.pitch, custom_layout_top_width, custom_layout_top_height);
+                    if (layout.draw_screen2)
+                    {
+                            screen = (u32 *) ((u8 *) (GPU->GetDisplayInfo().masterCustomBuffer) + GPU_LR_FRAMEBUFFER_NATIVE_WIDTH * GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT * bpp);
+                            SwapScreenCustom_32((u32 *) layout.dst2, screen, layout.pitch, custom_layout_bottom_width, custom_layout_bottom_height);
+                            DrawPointer(layout.dst2, layout.pitch);
+                    }
+              }
               else
               {
                     u32 *screen = (u32 *)(GPU->GetDisplayInfo().masterCustomBuffer);
@@ -2192,6 +2468,18 @@ void retro_run (void)
                   }
               }
           //This is for every layout except Hybrid - same as before
+              else if (current_layout == LAYOUT_CUSTOM)
+              {
+                  u16 *screen = (u16 *)(GPU->GetDisplayInfo().masterCustomBuffer);
+                  if (layout.draw_screen1)
+                      SwapScreenCustom(layout.dst, screen, layout.pitch, custom_layout_top_width, custom_layout_top_height);
+                  if (layout.draw_screen2)
+                  {
+                      screen = (u16 *) ((u8 *)(GPU->GetDisplayInfo().masterCustomBuffer) + GPU_LR_FRAMEBUFFER_NATIVE_WIDTH * GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT * bpp);
+                      SwapScreenCustom(layout.dst2, screen, layout.pitch, custom_layout_bottom_width, custom_layout_bottom_height);
+                      DrawPointer(layout.dst2, layout.pitch);
+                  }
+              }
               else
               {
                   u16 *screen = (u16 *)(GPU->GetDisplayInfo().masterCustomBuffer);

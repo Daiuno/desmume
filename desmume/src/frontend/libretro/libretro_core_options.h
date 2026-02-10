@@ -567,6 +567,22 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         "top/bottom"
     },
     {
+        "desmume_custom_layout_config",
+        "Custom Layout Configuration",
+        "Custom Config",
+        "Custom layout parameters as comma-separated values: topX,topY,topWidth,topHeight,bottomX,bottomY,bottomWidth,bottomHeight,bufferWidth,bufferHeight. Example: \"0,0,256,192,256,0,256,192,512,384\"",
+        NULL,
+        "screen",
+        {
+            {"0,0,256,192,256,0,256,192,512,384", "Side by Side"},
+            {"0,0,256,192,0,192,256,192,256,384", "Vertical"},
+            {"128,96,256,192,128,288,256,192,512,576", "Centered Vertical"},
+            {"0,48,384,288,0,336,384,288,384,624", "Large Scaled"},
+            {NULL, NULL},
+        },
+        "0,0,256,192,256,0,256,192,512,384"
+    },
+    {
         "desmume_screens_gap",
         "Screen Gap",
         NULL,
@@ -1107,6 +1123,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
         {
             { "pattern",  "Pattern" },
             { "random",   "Random" },
+            { "physical", "Physical" },
             { NULL, NULL },
         },
         "pattern"
