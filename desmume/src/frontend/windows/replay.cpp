@@ -371,20 +371,20 @@ static INT_PTR CALLBACK RecordDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam,
 				ZeroMemory(&ofn, sizeof(ofn));
 				ofn.lStructSize = sizeof(ofn);
 				ofn.hwndOwner = hwndDlg;
-				ofn.lpstrFilter = "Desmume SRAM File (*.dsv)\0*.dsv\0All files(*.*)\0*.*\0\0";
+				ofn.lpstrFilter = "Desmume SRAM File (*.srm)\0*.srm\0All files(*.*)\0*.*\0\0";
 				ofn.lpstrFile = szChoice;
 				ofn.lpstrTitle = "Choose SRAM";
-				ofn.lpstrDefExt = "dsv";
+				ofn.lpstrDefExt = "srm";
 				ofn.nMaxFile = MAX_PATH;
 				ofn.Flags = OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT;
 				if(GetOpenFileName(&ofn))
 				{
 					fname = szChoice;
 /* // windows does this automatically, since lpstrDefExt is set
-				//If user did not specify an extension, add .dsv for them
+				//If user did not specify an extension, add .srm for them
 				x = fname.find_last_of(".");
 				if (x < 0)
-					fname.append(".dsv");
+					fname.append(".srm");
 */
 					SetDlgItemText(hwndDlg, IDC_EDIT_SRAMFILENAME, fname.c_str());
 				}

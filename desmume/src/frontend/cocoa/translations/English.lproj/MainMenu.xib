@@ -41874,7 +41874,7 @@ y7bMNcy1zTXNtc42zrbPN8+40DnQutE80b7SP9LB00TTxtRJ1MvVTtXR1lXW2Ndc1+DYZNjo2WzZ8dp2
               <int key="NSPeriodicInterval">75</int>
               <object class="NSMenuItem" key="NSMenuItem" id="98187887">
                 <reference key="NSMenu" ref="10098832"/>
-                <string key="NSTitle">DeSmuME ROM Save (.dsv)</string>
+                <string key="NSTitle">DeSmuME ROM Save (.srm)</string>
                 <string key="NSKeyEquiv"/>
                 <int key="NSMnemonicLoc">2147483647</int>
                 <int key="NSState">1</int>

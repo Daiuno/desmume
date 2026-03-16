@@ -232,7 +232,7 @@ BackupDevice::BackupDevice()
 	char buf[MAX_PATH] = {0};
 	memset(buf, 0, MAX_PATH);
 	path.getpathnoext(path.BATTERY, buf);
-	_fileName = std::string(buf) + ".dsv";
+	_fileName = std::string(buf) + ".srm";
 
 	MCLOG("MC: %s\n", _fileName.c_str());
 
@@ -240,7 +240,7 @@ BackupDevice::BackupDevice()
 
 	if (fexists && CommonSettings.backupSave)
 	{
-		std::string tmp_fsav = std::string(buf) + ".dsv.bak";
+		std::string tmp_fsav = std::string(buf) + ".srm.bak";
 		EMUFILE_FILE in = EMUFILE_FILE(_fileName, "rb");
 		if (!in.fail())
 		{
@@ -269,7 +269,7 @@ BackupDevice::BackupDevice()
 
 	if (!fexists)
 	{
-		printf("BackupDevice: DeSmuME .dsv save file not found. Trying to load a .sav file.\n");
+		printf("BackupDevice: DeSmuME .srm save file not found. Trying to load a .sav file.\n");
 		std::string tmp_fsav = std::string(buf) + ".sav";
 
 		EMUFILE_FILE fpTmp = EMUFILE_FILE(tmp_fsav, "rb");
@@ -634,10 +634,10 @@ void BackupDevice::close_rom()
 }
 
 //todo - this function is horrible. it's only needed due to our big disorganization between save types and sizes.
-//the concept of a backup memory type "enum" (not actually an enum) was added after the original .dsv format
-//the original .dsv format contains a 'type' which is kind of useless (flash vs eeprom) and then a memory size
+//the concept of a backup memory type "enum" (not actually an enum) was added after the original .srm format
+//the original .srm format contains a 'type' which is kind of useless (flash vs eeprom) and then a memory size
 //the memory size also happens to exactly identify a memory type. this function performs that mapping.
-//we should fix this in a new revision of .dsv
+//we should fix this in a new revision of .srm
 u8 BackupDevice::searchFileSaveType(u32 size)
 {
 	for (u8 i = 1; i < MAX_SAVE_TYPES; i++)
@@ -1026,7 +1026,7 @@ void BackupDevice::load_old_state(u32 addr_size, u8* data, u32 datasize)
 	//resize(datasize);
 	//memcpy(&this->data[0],data,datasize);
 
-	//dump back out as a dsv, just to keep things sane
+	//dump back out as a srm, just to keep things sane
 	//flush();
 }
 
@@ -1066,7 +1066,7 @@ bool BackupDevice::importData(const char *filename, u32 force_size)
 
 	std::string ext = strright(filename,4);
 	
-	bool isNative = strncasecmp(ext.c_str(), ".dsv", 4) == 0;
+	bool isNative = strncasecmp(ext.c_str(), ".srm", 4) == 0;
 	bool isDuc = strncasecmp(ext.c_str(), ".duc", 4) == 0;
 	bool isDss = strncasecmp(ext.c_str(), ".dss", 4) == 0;
 	

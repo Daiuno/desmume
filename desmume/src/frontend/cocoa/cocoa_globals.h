@@ -164,7 +164,7 @@
 
 #define FILE_EXT_FIRMWARE_CONFIG					"dfc"
 #define FILE_EXT_SAVE_STATE							"dst"
-#define FILE_EXT_ROM_SAVE							"dsv"
+#define FILE_EXT_ROM_SAVE							"srm"
 #define FILE_EXT_CHEAT								"dct"
 #define FILE_EXT_ROM_SAVE_NOGBA						"sav*"
 #define FILE_EXT_ROM_SAVE_RAW						"sav"

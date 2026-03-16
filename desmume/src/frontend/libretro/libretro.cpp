@@ -2131,6 +2131,12 @@ void retro_run (void)
              touch_area_width /= hybrid_layout_ratio;
              touch_area_height /= hybrid_layout_ratio;
          }
+         else if (current_layout == LAYOUT_CUSTOM)
+         {
+             /* Custom layout: Use the configured bottom screen size for touch area */
+             touch_area_width = custom_layout_bottom_width;
+             touch_area_height = custom_layout_bottom_height;
+         }
 
          if ((x >= layout.touch_x) && (x < layout.touch_x + touch_area_width) &&
                (y >= layout.touch_y) && (y < layout.touch_y + touch_area_height))

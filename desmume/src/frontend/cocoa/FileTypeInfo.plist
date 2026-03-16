@@ -370,7 +370,7 @@
 			<key>GTK</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -388,7 +388,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -406,7 +406,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -424,7 +424,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -442,7 +442,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -460,7 +460,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -478,7 +478,7 @@
 			<key>Cocoa</key>
 			<dict>
 				<key>ROM Save</key>
-				<string>dsv</string>
+				<string>srm</string>
 				<key>Cheat</key>
 				<string>dct</string>
 				<key>Firmware Configuration</key>
@@ -498,7 +498,7 @@
 		<dict>
 			<key>GTK</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -516,7 +516,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -534,7 +534,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -552,7 +552,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -570,7 +570,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -588,7 +588,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>
@@ -606,7 +606,7 @@
 		<dict>
 			<key>Cocoa</key>
 			<dict>
-				<key>dsv</key>
+				<key>srm</key>
 				<string>ROM Save</string>
 				<key>dct</key>
 				<string>Cheat</string>

@@ -3086,7 +3086,7 @@ static BOOL OpenCore(const char* filename)
 		char batteryPath[MAX_PATH] = {0};
 		memset(batteryPath, 0, MAX_PATH);
 		path.getpathnoext(path.BATTERY, batteryPath);
-		std::string batteryPathString = std::string(batteryPath) + ".dsv";
+		std::string batteryPathString = std::string(batteryPath) + ".srm";
 		FILE *testFs = fopen(batteryPathString.c_str(), "rb+");
 		if (testFs == NULL)
 		{
