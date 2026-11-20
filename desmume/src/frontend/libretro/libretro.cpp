@@ -555,46 +555,73 @@ static void SwapScreenSmall(uint16_t *dst, const uint16_t *src, uint32_t pitch, 
     }
 }
 
-static void SwapScreenCustom(uint16_t *dst, const uint16_t *src, uint32_t pitch, int dst_width, int dst_height)
+// Nearest-neighbor into the custom-layout buffer. Consecutive destination pixels that
+// sample the same source pixel are filled as a run; upscaling a 256-wide screen otherwise
+// walks every output pixel and gets slower as the TV buffer grows.
+template <typename Pixel>
+static void FillCustomScreen(Pixel *dst, const Pixel *src, uint32_t pitch, int dst_width, int dst_height, bool convertColor)
 {
-    // Simple nearest-neighbor scaling
-    float x_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_WIDTH / (float)dst_width;
-    float y_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT / (float)dst_height;
-    
+    if (!dst || !src || dst_width <= 0 || dst_height <= 0)
+        return;
+
+    const int src_w = (int)GPU_LR_FRAMEBUFFER_NATIVE_WIDTH;
+    const int src_h = (int)GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT;
+    if (src_w <= 0 || src_h <= 0)
+        return;
+
+    const float x_ratio = (float)src_w / (float)dst_width;
+    const float y_ratio = (float)src_h / (float)dst_height;
+    if (x_ratio <= 0.0f)
+        return;
+
     for (int y = 0; y < dst_height; y++)
     {
         int src_y = (int)(y * y_ratio);
-        if (src_y >= GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT) src_y = GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT - 1;
-        
-        for (int x = 0; x < dst_width; x++)
+        if (src_y >= src_h)
+            src_y = src_h - 1;
+        else if (src_y < 0)
+            src_y = 0;
+
+        const Pixel *src_row = src + src_y * src_w;
+        Pixel *dst_row = dst + (size_t)y * pitch;
+        int x = 0;
+        while (x < dst_width)
         {
             int src_x = (int)(x * x_ratio);
-            if (src_x >= GPU_LR_FRAMEBUFFER_NATIVE_WIDTH) src_x = GPU_LR_FRAMEBUFFER_NATIVE_WIDTH - 1;
-            
-            dst[y * pitch + x] = CONVERT_COLOR(src[src_y * GPU_LR_FRAMEBUFFER_NATIVE_WIDTH + src_x]);
+            if (src_x >= src_w)
+                src_x = src_w - 1;
+            else if (src_x < 0)
+                src_x = 0;
+
+            const float boundary = (float)(src_x + 1) / x_ratio;
+            int next = (int)boundary;
+            if ((float)next != boundary)
+                next += 1;
+            if (next <= x)
+                next = x + 1;
+            if (next > dst_width)
+                next = dst_width;
+            while (next > x + 1 && (int)((next - 1) * x_ratio) != src_x)
+                next--;
+
+            Pixel pixel = src_row[src_x];
+            if (convertColor)
+                pixel = (Pixel)CONVERT_COLOR(pixel);
+            for (int i = x; i < next; i++)
+                dst_row[i] = pixel;
+            x = next;
         }
     }
 }
 
+static void SwapScreenCustom(uint16_t *dst, const uint16_t *src, uint32_t pitch, int dst_width, int dst_height)
+{
+    FillCustomScreen<uint16_t>(dst, src, pitch, dst_width, dst_height, true);
+}
+
 static void SwapScreenCustom_32(uint32_t *dst, const uint32_t *src, uint32_t pitch, int dst_width, int dst_height)
 {
-    // Simple nearest-neighbor scaling
-    float x_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_WIDTH / (float)dst_width;
-    float y_ratio = (float)GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT / (float)dst_height;
-    
-    for (int y = 0; y < dst_height; y++)
-    {
-        int src_y = (int)(y * y_ratio);
-        if (src_y >= GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT) src_y = GPU_LR_FRAMEBUFFER_NATIVE_HEIGHT - 1;
-        
-        for (int x = 0; x < dst_width; x++)
-        {
-            int src_x = (int)(x * x_ratio);
-            if (src_x >= GPU_LR_FRAMEBUFFER_NATIVE_WIDTH) src_x = GPU_LR_FRAMEBUFFER_NATIVE_WIDTH - 1;
-            
-            dst[y * pitch + x] = src[src_y * GPU_LR_FRAMEBUFFER_NATIVE_WIDTH + src_x];
-        }
-    }
+    FillCustomScreen<uint32_t>(dst, src, pitch, dst_width, dst_height, false);
 }
 
 namespace
@@ -2356,12 +2383,32 @@ void retro_run (void)
    static int previous_layout = LAYOUTS_MAX;
    static int previous_screen_gap = 0;
    static int previous_showbothscreens = true;
+   // LAYOUT_CUSTOM stays selected while only the screen rectangles move, so the
+   // enum check above never clears pixels outside the new rectangles.
+   static int previous_custom_layout[10] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+   bool custom_layout_changed = false;
+   if (current_layout == LAYOUT_CUSTOM)
+   {
+      const int custom_now[10] = {
+         custom_layout_top_x, custom_layout_top_y, custom_layout_top_width, custom_layout_top_height,
+         custom_layout_bottom_x, custom_layout_bottom_y, custom_layout_bottom_width, custom_layout_bottom_height,
+         custom_layout_buffer_width, custom_layout_buffer_height
+      };
+      for (int i = 0; i < 10; i++)
+      {
+         if (previous_custom_layout[i] != custom_now[i])
+            custom_layout_changed = true;
+         previous_custom_layout[i] = custom_now[i];
+      }
+   }
 
    if (previous_layout          != current_layout ||
        previous_screen_gap      != nds_screen_gap ||
-       previous_showbothscreens != hybrid_layout_showbothscreens)
+       previous_showbothscreens != hybrid_layout_showbothscreens ||
+       custom_layout_changed)
    {
-          memset (screen_buf, 0, layout.width * layout.height * bpp);
+          if (screen_buf)
+             memset (screen_buf, 0, layout.width * layout.height * bpp);
           previous_layout = current_layout;
           previous_screen_gap = nds_screen_gap;
           previous_showbothscreens = hybrid_layout_showbothscreens;
