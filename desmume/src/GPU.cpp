@@ -7752,15 +7752,25 @@ void GPUEngineA::_RenderLine_DisplayCapture(const GPUEngineCompositorInfo &compI
 			
 			if (CAPTURELENGTH == GPU_FRAMEBUFFER_NATIVE_WIDTH)
 			{
-				u32 *dstNative32 = (u32 *)dstCustomPtr;
-				
-				if (compInfo.line.widthCustom > GPU_FRAMEBUFFER_NATIVE_WIDTH)
+				// BGR555 stores this capture line as 16-bit samples. Reducing it as
+				// 32-bit and then converting 8888->5551 corrupts capture transitions
+				// on RGB565 frontends. BGR888 keeps the 32-bit path below.
+				if (OUTPUTFORMAT == NDSColorFormat_BGR555_Rev)
 				{
-					dstNative32 = (u32 *)this->_captureWorkingA32; // We're going to reuse _captureWorkingA32, since we should already be done with it by now.
-					CopyLineReduceHinted<0xFFFF, false, false, 4>(compInfo.line, dstCustomPtr, dstNative32);
+					CopyLineReduceHinted<0xFFFF, false, false, 2>(compInfo.line, dstCustomPtr, dstNative16);
 				}
-				
-				ColorspaceConvertBuffer8888To5551<false, false>(dstNative32, dstNative16, GPU_FRAMEBUFFER_NATIVE_WIDTH);
+				else
+				{
+					u32 *dstNative32 = (u32 *)dstCustomPtr;
+					
+					if (compInfo.line.widthCustom > GPU_FRAMEBUFFER_NATIVE_WIDTH)
+					{
+						dstNative32 = (u32 *)this->_captureWorkingA32; // We're going to reuse _captureWorkingA32, since we should already be done with it by now.
+						CopyLineReduceHinted<0xFFFF, false, false, 4>(compInfo.line, dstCustomPtr, dstNative32);
+					}
+					
+					ColorspaceConvertBuffer8888To5551<false, false>(dstNative32, dstNative16, GPU_FRAMEBUFFER_NATIVE_WIDTH);
+				}
 				needCaptureNative = false;
 			}
 		}
