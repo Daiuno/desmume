@@ -1,3 +1,9 @@
+#if defined(__APPLE__) && __has_include("../../../../../../ManicEmu/Pokewalker/WalkerCart.hpp")
+#include "../../../../../../ManicEmu/Pokewalker/WalkerCart.hpp"
+#endif
+#ifdef MANIC_WALKER_CART
+WalkerCart manicCart;
+#endif
 #include <stdarg.h>
 #include <math.h>
 #include <libretro.h>
@@ -2652,6 +2658,10 @@ bool retro_serialize(void *data, size_t size)
 
 bool retro_unserialize(const void * data, size_t size)
 {
+#ifdef MANIC_WALKER_CART
+    manicCart.notify(5); manicCart.position = 0;
+#endif
+
     EMUFILE_MEMORY state(const_cast<void*>(data), size);
     return savestate_load(state);
 }
@@ -2684,6 +2694,10 @@ bool init_gl_context(retro_hw_context_type type)
 
 bool retro_load_game(const struct retro_game_info *game)
 {
+#ifdef MANIC_WALKER_CART
+    manicCart.attach(environ_cb);
+#endif
+
    if (!game)
       return false;
 
@@ -2804,6 +2818,10 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
 
 void retro_unload_game (void)
 {
+#ifdef MANIC_WALKER_CART
+    manicCart.notify(6);
+#endif
+
     NDS_FreeROM();
     if (screen_buf)
        free(screen_buf);

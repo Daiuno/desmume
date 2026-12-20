@@ -1,3 +1,6 @@
+#if defined(__APPLE__) && __has_include("../../../../ManicEmu/Pokewalker/WalkerCart.hpp")
+#include "../../../../ManicEmu/Pokewalker/WalkerCart.hpp"
+#endif
 /*
 	Copyright (C) 2006 thoduv
 	Copyright (C) 2006-2007 Theo Berkau
@@ -710,6 +713,10 @@ void BackupDevice::checkReset()
 
 		if(com == BM_CMD_WRITELOW || com == BM_CMD_WRITEHIGH)
 			fpMC->fflush();
+#ifdef MANIC_WALKER_CART
+        if (com == BM_CMD_WRITELOW || com == BM_CMD_WRITEHIGH) manicCart.notify(4);
+#endif
+
 		
 		com = 0;
 		reset_command_state = false;
